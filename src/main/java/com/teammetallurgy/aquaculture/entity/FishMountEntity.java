@@ -262,27 +262,27 @@ public class FishMountEntity extends HangingEntity implements IEntityAdditionalS
 
     @Nullable
     private EntityType<?> getEntityTypeForItem(ItemStack stack) {
-            ResourceLocation itemId = ForgeRegistries.ITEMS.getKey(stack.getItem());
-            boolean isStringBucket = itemId != null && itemId.getPath().endsWith("_bucket");
-            boolean isMobBucket = stack.getItem() instanceof MobBucketItem;
-            boolean isFishItem = stack.is(ItemTags.FISHES);
-            if (itemId != null) {
-                String path = itemId.getPath();
-                String namespace = itemId.getNamespace();
-                // EntityType<?> entityType = ForgeRegistries.ENTITY_TYPES.containsKey(itemId) ? ForgeRegistries.ENTITY_TYPES.getValue(itemId) : null;
-                if (ForgeRegistries.ENTITY_TYPES.containsKey(itemId) && isFishItem) {
-                    EntityType<?> type = ForgeRegistries.ENTITY_TYPES.getValue(itemId);
+        ResourceLocation itemId = ForgeRegistries.ITEMS.getKey(stack.getItem());
+        boolean isStringBucket = itemId != null && itemId.getPath().endsWith("_bucket");
+        boolean isMobBucket = stack.getItem() instanceof MobBucketItem;
+        boolean isFishItem = stack.is(ItemTags.FISHES);
+        if (itemId != null) {
+            String path = itemId.getPath();
+            String namespace = itemId.getNamespace();
+            // EntityType<?> entityType = ForgeRegistries.ENTITY_TYPES.containsKey(itemId) ? ForgeRegistries.ENTITY_TYPES.getValue(itemId) : null;
+            if (ForgeRegistries.ENTITY_TYPES.containsKey(itemId) && isFishItem) {
+                EntityType<?> type = ForgeRegistries.ENTITY_TYPES.getValue(itemId);
+                return type;
+            } else if (isStringBucket) {
+                String entityPath = path.substring(0, path.length() - 7);
+                ResourceLocation entityId = new ResourceLocation(namespace, entityPath);
+                if (ForgeRegistries.ENTITY_TYPES.containsKey(entityId) && isMobBucket) {
+                    EntityType<?> type = ForgeRegistries.ENTITY_TYPES.getValue(entityId);
                     return type;
-                } else if (isStringBucket) {
-                    String entityPath = path.substring(0, path.length() - 7);
-                    ResourceLocation entityId = new ResourceLocation(namespace, entityPath);
-                    if (ForgeRegistries.ENTITY_TYPES.containsKey(entityId) && isMobBucket) {
-                        EntityType<?> type = ForgeRegistries.ENTITY_TYPES.getValue(entityId);
-                        return type;
-                    }
                 }
             }
-         return null;
+        }
+        return null;
     }
 
     @Override
