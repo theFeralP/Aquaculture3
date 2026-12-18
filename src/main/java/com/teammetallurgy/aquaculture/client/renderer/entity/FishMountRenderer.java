@@ -6,6 +6,7 @@ import com.teammetallurgy.aquaculture.Aquaculture;
 import com.teammetallurgy.aquaculture.entity.AquaFishEntity;
 import com.teammetallurgy.aquaculture.entity.FishMountEntity;
 import com.teammetallurgy.aquaculture.entity.FishType;
+import com.teammetallurgy.aquaculture.misc.AquaConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.Sheets;
@@ -104,36 +105,46 @@ public class FishMountRenderer extends EntityRenderer<FishMountEntity> {
 
     @Override
     protected boolean shouldShowName(@Nonnull FishMountEntity fishMount) {
-        if (Minecraft.renderNames() && fishMount.entity != null && (this.mc.hitResult != null && fishMount.distanceToSqr(this.mc.hitResult.getLocation()) < 0.24D)) {
-            double d0 = this.entityRenderDispatcher.distanceToSqr(fishMount);
-            float sneaking = fishMount.isDiscrete() ? 32.0F : 64.0F;
-            return d0 < (double) (sneaking * sneaking);
-        } else {
+        if (!AquaConfig.BASIC_OPTIONS.showNameTagsOnFishMounts.get()) {
             return false;
+        }
+        else {
+            if (Minecraft.renderNames() && fishMount.entity != null && (this.mc.hitResult != null && fishMount.distanceToSqr(this.mc.hitResult.getLocation()) < 0.24D)) {
+                double d0 = this.entityRenderDispatcher.distanceToSqr(fishMount);
+                float sneaking = fishMount.isDiscrete() ? 32.0F : 64.0F;
+                return d0 < (double) (sneaking * sneaking);
+            } else {
+                return false;
+            }
         }
     }
 
     @Override
     protected void renderNameTag(@Nonnull FishMountEntity fishMount, @Nonnull Component name, @Nonnull PoseStack matrixStack, @Nonnull MultiBufferSource buffer, int i) {
-        super.renderNameTag(fishMount, fishMount.entity.getDisplayName(), matrixStack, buffer, i);
+        if (!AquaConfig.BASIC_OPTIONS.showNameTagsOnFishMounts.get()) {
+            return;
+        }
+        else {
+            super.renderNameTag(fishMount, fishMount.entity.getDisplayName(), matrixStack, buffer, i);
 
-        ItemStack stack = fishMount.getDisplayedItem();
-        if (stack.hasTag() && stack.getTag() != null && stack.getTag().contains("fishWeight")) {
-            double weight = stack.getTag().getDouble("fishWeight");
-            String lb = weight == 1.0D ? " lb" : " lbs";
+            ItemStack stack = fishMount.getDisplayedItem();
+            if (stack.hasTag() && stack.getTag() != null && stack.getTag().contains("fishWeight")) {
+                double weight = stack.getTag().getDouble("fishWeight");
+                String lb = weight == 1.0D ? " lb" : " lbs";
 
-            DecimalFormat df = new DecimalFormat("#,###.##");
-            BigDecimal bd = new BigDecimal(weight);
-            bd = bd.round(new MathContext(3));
+                DecimalFormat df = new DecimalFormat("#,###.##");
+                BigDecimal bd = new BigDecimal(weight);
+                bd = bd.round(new MathContext(3));
 
-            matrixStack.pushPose();
-            matrixStack.translate(0.0D, -0.25D, 0.0D); //Adjust weight label height
-            if (bd.doubleValue() > 999) {
-                super.renderNameTag(fishMount, Component.translatable("aquaculture.fishWeight.weight", df.format((int) bd.doubleValue()) + lb), matrixStack, buffer, i - 100);
-            } else {
-                super.renderNameTag(fishMount, Component.translatable("aquaculture.fishWeight.weight", bd + lb), matrixStack, buffer, i);
+                matrixStack.pushPose();
+                matrixStack.translate(0.0D, -0.25D, 0.0D); //Adjust weight label height
+                if (bd.doubleValue() > 999) {
+                    super.renderNameTag(fishMount, Component.translatable("aquaculture.fishWeight.weight", df.format((int) bd.doubleValue()) + lb), matrixStack, buffer, i - 100);
+                } else {
+                    super.renderNameTag(fishMount, Component.translatable("aquaculture.fishWeight.weight", bd + lb), matrixStack, buffer, i);
+                }
+                matrixStack.popPose();
             }
-            matrixStack.popPose();
         }
     }
 }
