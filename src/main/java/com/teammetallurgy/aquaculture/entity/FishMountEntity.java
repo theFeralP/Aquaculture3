@@ -2,6 +2,7 @@ package com.teammetallurgy.aquaculture.entity;
 
 import com.teammetallurgy.aquaculture.api.AquacultureAPI;
 import com.teammetallurgy.aquaculture.init.AquaSounds;
+import com.teammetallurgy.aquaculture.item.FishItem;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -13,21 +14,24 @@ import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.decoration.HangingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
+import net.minecraft.world.item.*;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DiodeBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.gameevent.GameEvent;
+import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraftforge.api.distmarker.Dist;
@@ -41,13 +45,17 @@ import org.apache.logging.log4j.Logger;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 
 public class FishMountEntity extends HangingEntity implements IEntityAdditionalSpawnData {
     private static final Logger PRIVATE_LOGGER = LogManager.getLogger();
     private static final EntityDataAccessor<ItemStack> ITEM = SynchedEntityData.defineId(FishMountEntity.class, EntityDataSerializers.ITEM_STACK);
     private float itemDropChance = 1.0F;
+    private boolean fixed;
     public Entity entity;
+    private static final Map<Item, EntityType<?>> FISH_CACHE = new HashMap();
 
     public FishMountEntity(EntityType<? extends FishMountEntity> type, Level world) {
         super(type, world);
@@ -183,27 +191,28 @@ public class FishMountEntity extends HangingEntity implements IEntityAdditionalS
     }
 
     private void dropItemOrSelf(@Nullable Entity entity, boolean shouldDropSelf) {
+        ItemStack displayStack = this.getDisplayedItem();
+        this.setDisplayedItem(ItemStack.EMPTY);
         if (!this.level().getGameRules().getBoolean(GameRules.RULE_DOENTITYDROPS)) {
             if (entity == null) {
                 this.setDisplayedItem(ItemStack.EMPTY);
+                //this.removeFramedMap(displayStack);
             }
 
         } else {
-            ItemStack displayStack = this.getDisplayedItem();
-            this.setDisplayedItem(ItemStack.EMPTY);
             if (entity instanceof Player player) {
                 if (player.getAbilities().instabuild) {
                     this.setDisplayedItem(ItemStack.EMPTY);
                     return;
                 }
             }
-
             if (shouldDropSelf) {
                 this.spawnAtLocation(this.getItem());
             }
 
             if (!displayStack.isEmpty()) {
                 displayStack = displayStack.copy();
+                this.setDisplayedItem(ItemStack.EMPTY);
                 if (this.random.nextFloat() < this.itemDropChance) {
                     this.spawnAtLocation(displayStack);
                 }
@@ -233,7 +242,7 @@ public class FishMountEntity extends HangingEntity implements IEntityAdditionalS
             stack = stack.copy();
             stack.setCount(1);
         }
-
+        //this.onItemChanged(stack);
         this.getEntityData().set(ITEM, stack);
         if (!stack.isEmpty()) {
             this.playSound(AquaSounds.FISH_MOUNT_ADD_ITEM.get(), 1.0F, 1.0F);
@@ -251,12 +260,38 @@ public class FishMountEntity extends HangingEntity implements IEntityAdditionalS
         }
     }
 
+    @Nullable
+    private EntityType<?> getEntityTypeForItem(ItemStack stack) {
+            ResourceLocation itemId = ForgeRegistries.ITEMS.getKey(stack.getItem());
+            boolean isStringBucket = itemId != null && itemId.getPath().endsWith("_bucket");
+            boolean isMobBucket = stack.getItem() instanceof MobBucketItem;
+            boolean isFishItem = stack.is(ItemTags.FISHES);
+            if (itemId != null) {
+                String path = itemId.getPath();
+                String namespace = itemId.getNamespace();
+                // EntityType<?> entityType = ForgeRegistries.ENTITY_TYPES.containsKey(itemId) ? ForgeRegistries.ENTITY_TYPES.getValue(itemId) : null;
+                if (ForgeRegistries.ENTITY_TYPES.containsKey(itemId) && isFishItem) {
+                    EntityType<?> type = ForgeRegistries.ENTITY_TYPES.getValue(itemId);
+                    return type;
+                } else if (isStringBucket) {
+                    String entityPath = path.substring(0, path.length() - 7);
+                    ResourceLocation entityId = new ResourceLocation(namespace, entityPath);
+                    if (ForgeRegistries.ENTITY_TYPES.containsKey(entityId) && isMobBucket) {
+                        EntityType<?> type = ForgeRegistries.ENTITY_TYPES.getValue(entityId);
+                        return type;
+                    }
+                }
+            }
+         return null;
+    }
+
     @Override
     public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
         if (key.equals(ITEM)) {
             ItemStack displayStack = this.getDisplayedItem();
             if (displayStack != null && !displayStack.isEmpty()) {
-                EntityType<?> entityType = ForgeRegistries.ENTITY_TYPES.getValue(ForgeRegistries.ITEMS.getKey(displayStack.getItem()));
+                EntityType<?> entityType = this.getEntityTypeForItem(displayStack);
+                // EntityType<?> entityType = ForgeRegistries.ENTITY_TYPES.getValue(ForgeRegistries.ITEMS.getKey(displayStack.getItem()));
                 if (entityType != null && entityType != EntityType.PIG) {
                     this.entity = entityType.create(this.level());
                 }
@@ -303,20 +338,30 @@ public class FishMountEntity extends HangingEntity implements IEntityAdditionalS
     @Nonnull
     public InteractionResult interact(Player player, @Nonnull InteractionHand hand) {
         ItemStack heldStack = player.getItemInHand(hand);
+        boolean empty_displayitem = this.getDisplayedItem().isEmpty();
+        boolean empty_handitem = heldStack.isEmpty();
+        EntityType<?> entityType = this.getEntityTypeForItem(heldStack);
+        boolean valid_entitytype = entityType != null && entityType != EntityType.PIG;
         if (!this.level().isClientSide) {
-            if (this.getDisplayedItem().isEmpty()) {
-                Item heldItem = heldStack.getItem();
-                EntityType<?> entityType = ForgeRegistries.ENTITY_TYPES.getValue(ForgeRegistries.ITEMS.getKey(heldItem));
-                if (entityType != EntityType.PIG && AquacultureAPI.FISH_DATA.getFish().contains(heldItem)) {
-                    this.setDisplayedItem(heldStack);
-                    if (!player.getAbilities().instabuild) {
-                        heldStack.shrink(1);
+            if (empty_displayitem) {
+                if (!empty_handitem && !this.isRemoved()) {
+                    if (heldStack.is(Items.FILLED_MAP)) {
+                        MapItemSavedData mapitemsaveddata = MapItem.getSavedData(heldStack, this.level());
+                        if (mapitemsaveddata != null && mapitemsaveddata.isTrackedCountOverLimit(256)) {
+                            return InteractionResult.FAIL;
+                        }
+                    } else if (valid_entitytype) {
+                        this.setDisplayedItem(heldStack);
+                        if (!player.getAbilities().instabuild) {
+                            heldStack.shrink(1);
+                        }
                     }
                 }
             }
             return InteractionResult.CONSUME;
+        }else {
+            return empty_displayitem && empty_handitem ? InteractionResult.PASS : InteractionResult.SUCCESS;
         }
-        return super.interact(player, hand);
     }
 
     @Override
@@ -333,7 +378,7 @@ public class FishMountEntity extends HangingEntity implements IEntityAdditionalS
 
     @Override
     public ItemStack getPickedResult(HitResult target) {
-        return !this.getDisplayedItem().isEmpty() ? this.getDisplayedItem() : new ItemStack(this.getItem());
+        return !this.getDisplayedItem().isEmpty() ? this.getDisplayedItem() : this.getDisplayedItem().copy();
     }
 
     @Override
