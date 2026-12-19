@@ -264,23 +264,28 @@ public class FishMountEntity extends HangingEntity implements IEntityAdditionalS
     private EntityType<?> getEntityTypeForItem(ItemStack stack) {
         ResourceLocation itemId = ForgeRegistries.ITEMS.getKey(stack.getItem());
         boolean isStringBucket = itemId != null && itemId.getPath().endsWith("_bucket");
-        boolean isMobBucket = stack.getItem() instanceof MobBucketItem;
-        boolean isFishItem = stack.is(ItemTags.FISHES);
-        if (itemId != null) {
+        boolean isRegisteredFish = AquacultureAPI.FISH_DATA.hasWeight(stack.getItem());
+        if (itemId != null && isRegisteredFish) {
             String path = itemId.getPath();
             String namespace = itemId.getNamespace();
-            // EntityType<?> entityType = ForgeRegistries.ENTITY_TYPES.containsKey(itemId) ? ForgeRegistries.ENTITY_TYPES.getValue(itemId) : null;
-            if (ForgeRegistries.ENTITY_TYPES.containsKey(itemId) && isFishItem) {
+            if (ForgeRegistries.ENTITY_TYPES.containsKey(itemId)) {
                 EntityType<?> type = ForgeRegistries.ENTITY_TYPES.getValue(itemId);
                 return type;
             } else if (isStringBucket) {
                 String entityPath = path.substring(0, path.length() - 7);
                 ResourceLocation entityId = new ResourceLocation(namespace, entityPath);
-                if (ForgeRegistries.ENTITY_TYPES.containsKey(entityId) && isMobBucket) {
+                if (ForgeRegistries.ENTITY_TYPES.containsKey(entityId) && isRegisteredFish) {
                     EntityType<?> type = ForgeRegistries.ENTITY_TYPES.getValue(entityId);
                     return type;
                 }
             }
+                /*if (FISH_CACHE.containsKey(stack.getItem())) {
+                    return FISH_CACHE.get(stack.getItem());
+                } else {
+                    EntityType<?> entityType = ForgeRegistries.ENTITY_TYPES.getValue(itemId);
+                    FISH_CACHE.put(stack.getItem(), entityType);
+                    return entityType;
+                }*/
         }
         return null;
     }
@@ -291,7 +296,6 @@ public class FishMountEntity extends HangingEntity implements IEntityAdditionalS
             ItemStack displayStack = this.getDisplayedItem();
             if (displayStack != null && !displayStack.isEmpty()) {
                 EntityType<?> entityType = this.getEntityTypeForItem(displayStack);
-                // EntityType<?> entityType = ForgeRegistries.ENTITY_TYPES.getValue(ForgeRegistries.ITEMS.getKey(displayStack.getItem()));
                 if (entityType != null && entityType != EntityType.PIG) {
                     this.entity = entityType.create(this.level());
                 }
@@ -345,12 +349,7 @@ public class FishMountEntity extends HangingEntity implements IEntityAdditionalS
         if (!this.level().isClientSide) {
             if (empty_displayitem) {
                 if (!empty_handitem && !this.isRemoved()) {
-                    if (heldStack.is(Items.FILLED_MAP)) {
-                        MapItemSavedData mapitemsaveddata = MapItem.getSavedData(heldStack, this.level());
-                        if (mapitemsaveddata != null && mapitemsaveddata.isTrackedCountOverLimit(256)) {
-                            return InteractionResult.FAIL;
-                        }
-                    } else if (valid_entitytype) {
+                    if (valid_entitytype) {
                         this.setDisplayedItem(heldStack);
                         if (!player.getAbilities().instabuild) {
                             heldStack.shrink(1);
